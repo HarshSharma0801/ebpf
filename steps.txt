@@ -1,0 +1,56 @@
+# create a lima machine using lima.yaml here
+
+sudo apt update
+sudo apt install -y clang llvm libbpf-dev gcc make iproute2 curl python3 bpftool 
+sudo apt install -y golang-go
+
+
+# Check if your kernel has BTF
+ls /sys/kernel/btf/vmlinux
+
+
+# create a workspace folder 
+cd / && mkdir workspace
+vim drop_kern.c
+
+# Generate vmlinux.h for CO-RE
+sudo bpftool btf dump file /sys/kernel/btf/vmlinux format c > /workspace/vmlinux.h
+
+# Paste the drop_kern.c code
+
+# Compile C code
+clang -O2 -g -target bpf -I. -c drop_kern.c -o drop_kern.o
+
+# verify build
+ls 
+# you see drop_kern.o then its ok
+
+# Creat go module
+go mod init drop_kern_user
+vim main.go
+# paste go code
+go mod tidy
+
+# Generate Go loader files with bpftool
+export GOPACKAGE=main
+go run github.com/cilium/ebpf/cmd/bpf2go dropper drop_kern.c -- -I.
+
+# Move c file to ebpf folder
+mkdir ebpf
+mv drop_kern.c ebpf/
+
+# Build Go code
+go build -o dropper .
+
+
+# start python server 
+sudo python3 -m http.server 8080
+
+# on Mac terminal or another terminal Check
+curl http://127.0.0.1:8080
+# you will get a response
+
+# on Another VM terminal cd into workspace
+sudo ./dropper --port 8080 --iface lo
+# we did nertwork interface with lo because we are testing with  
+
